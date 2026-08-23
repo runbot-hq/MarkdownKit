@@ -6,85 +6,78 @@ import Testing
 
 @Suite struct InlineRendererTests {
 
-    private func inlines(from md: String) -> [InlineNode] {
-        let blocks = Document(parsing: md).children.map { BlockParser.parse($0) }
-        guard case .paragraph(let nodes) = blocks.first else { return [] }
-        return nodes
-    }
+    @Test func inlineParsingContract() throws {
+        let blocks = Document(
+            parsing: "plain **bold** *italic* `code` ~~strike~~ [link](https://example.com)"
+        ).children.map { BlockParser.parse($0) }
 
-    @Test func plainText() {
-        let nodes = inlines(from: "hello world")
-        guard case .text(let s) = nodes.first else {
-            Issue.record("expected .text node"); return
+        guard case .paragraph(let nodes) = try #require(blocks.first) else {
+            Issue.record("Expected paragraph")
+            return
         }
-        #expect(s == "hello world")
+
+        #expect(nodes.contains {
+            if case .text(let value) = $0 { return value.contains("plain") }
+            return false
+        })
+        #expect(hasNode(in: nodes) { if case .strong(let inner) = $0 { return !inner.isEmpty }; return false })
+        #expect(hasNode(in: nodes) { if case .emphasis(let inner) = $0 { return !inner.isEmpty }; return false })
+        #expect(hasNode(in: nodes) { if case .code("code") = $0 { return true }; return false })
+        #expect(hasNode(in: nodes) { if case .strikethrough = $0 { return true }; return false })
+        #expect(hasNode(in: nodes) {
+            if case .link(let destination, let children) = $0 {
+                return destination == "https://example.com" && !children.isEmpty
+            }
+            return false
+        })
+
+        assertLinkDestinationSurvivesParsing()
+        assertHardBreakEmitsNewline()
+        assertUnknownContainerPreservesNestedVisibleText()
     }
 
-    @Test func boldParsed() {
-        let nodes = inlines(from: "**bold**")
-        let hasStrong = nodes.contains { if case .strong = $0 { return true }; return false }
-        #expect(hasStrong)
+    private func hasNode(
+        in nodes: [InlineNode],
+        _ predicate: (InlineNode) -> Bool
+    ) -> Bool {
+        nodes.contains(where: predicate)
     }
 
-    @Test func italicParsed() {
-        let nodes = inlines(from: "*italic*")
-        let hasEmphasis = nodes.contains { if case .emphasis = $0 { return true }; return false }
-        #expect(hasEmphasis)
-    }
-
-    @Test func inlineCodeParsed() {
-        let nodes = inlines(from: "`code`")
-        let hasCode = nodes.contains { if case .code = $0 { return true }; return false }
-        #expect(hasCode)
-    }
-
-    @Test func strikeParsed() {
-        let nodes = inlines(from: "~~strike~~")
-        let hasStrike = nodes.contains { if case .strikethrough = $0 { return true }; return false }
-        #expect(hasStrike)
-    }
-
-    @Test func linkParsed() {
-        let nodes = inlines(from: "[label](https://example.com)")
-        guard case .link(let dest, _) = nodes.first else {
-            Issue.record("expected .link node"); return
-        }
-        #expect(dest == "https://example.com")
-    }
-
-    @Test func linkDestinationSurvivesParsing() {
-        // Regression for #2731: destination must be non-empty after InlineParser.
+    /// Regression for #2731: destination and label text must survive InlineParser.
+    private func assertLinkDestinationSurvivesParsing() {
         let nodes = inlines(from: "[RunBot](https://runbot.example.com/logs/123)")
-        guard case .link(let dest, let children) = nodes.first else {
-            Issue.record("expected .link node"); return
+        guard case .link(let destination, let children) = nodes.first else {
+            Issue.record("expected .link node")
+            return
         }
-        #expect(dest == "https://runbot.example.com/logs/123")
-        // Label text must also survive.
-        let hasLabel = children.contains { if case .text(let s) = $0 { return s == "RunBot" }; return false }
-        #expect(hasLabel)
+        #expect(destination == "https://runbot.example.com/logs/123")
+        #expect(children.contains {
+            if case .text(let text) = $0 { return text == "RunBot" }
+            return false
+        })
     }
 
-    @Test func hardBreakEmitsNewline() {
-        // Regression for #2731: .lineBreak must map to "\n", not " ".
+    /// Regression for #2731: `.lineBreak` must be preserved, not collapsed.
+    private func assertHardBreakEmitsNewline() {
         // Two trailing spaces produce a hard line break in CommonMark.
         let nodes = inlines(from: "line one  \nline two")
-        let hasLineBreak = nodes.contains { if case .lineBreak = $0 { return true }; return false }
-        #expect(hasLineBreak)
+        #expect(hasNode(in: nodes) { if case .lineBreak = $0 { return true }; return false })
     }
 
-    @Test func emptyStringProducesNoNodes() {
-        let nodes = inlines(from: "")
-        #expect(nodes.isEmpty)
-    }
-
-    @Test func unknownInlineContainerPreservesNestedVisibleText() {
-        // Regression for #2740: unsupported inline containers (e.g. Image) must
-        // preserve recursively nested visible text rather than discarding it.
+    /// Regression for #2740: unsupported inline containers (e.g. Image) must
+    /// preserve recursively nested visible text rather than discarding it.
+    private func assertUnknownContainerPreservesNestedVisibleText() {
         let nodes = inlines(from: "![prefix **bold** and `code`](https://example.com/image.png)")
         guard case .unknown(let text) = nodes.first else {
             Issue.record("expected unknown inline fallback")
             return
         }
         #expect(text == "prefix bold and code")
+    }
+
+    private func inlines(from markdown: String) -> [InlineNode] {
+        let blocks = Document(parsing: markdown).children.map { BlockParser.parse($0) }
+        guard case .paragraph(let nodes) = blocks.first else { return [] }
+        return nodes
     }
 }

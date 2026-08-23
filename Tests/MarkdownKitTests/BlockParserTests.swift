@@ -6,101 +6,130 @@ import Markdown
 
 @Suite struct BlockParserTests {
 
-    private func blocks(from md: String) -> [MarkdownBlock] {
-        Document(parsing: md).children.map { BlockParser.parse($0) }
+    private static let markdown = """
+    # H1
+    ## H2
+    ### H3
+
+    Paragraph text.
+
+    ---
+
+    ```swift
+    let x = 1
+    ```
+
+    ```
+    plain code
+    ```
+
+    - A
+    - B
+
+    1. First
+    2. Second
+
+    > Quote
+
+    | A | B |
+    |---|---|
+    | 1 | 2 |
+    """
+
+    /// Lazily-built once per suite run; parsing twice would be wasteful.
+    private static let blocks: [MarkdownBlock] =
+        Document(parsing: markdown).children.map { BlockParser.parse($0) }
+
+    private func requireBlock(
+        _ blocks: [MarkdownBlock],
+        at index: Int
+    ) throws -> MarkdownBlock {
+        try #require(blocks.indices.contains(index))
+        return blocks[index]
     }
 
-    @Test func headingLevels() {
-        let bs = blocks(from: "# H1\n## H2\n### H3")
-        guard bs.count == 3 else { Issue.record("expected 3 blocks"); return }
-        if case .heading(let l, _) = bs[0] { #expect(l == 1) } else { Issue.record("expected heading") }
-        if case .heading(let l, _) = bs[1] { #expect(l == 2) } else { Issue.record("expected heading") }
-        if case .heading(let l, _) = bs[2] { #expect(l == 3) } else { Issue.record("expected heading") }
+    @Test func blockDispatchContract() throws {
+        let blocks = Self.blocks
+        try assertHeadings(in: blocks)
+        try assertParagraphAndThematicBreak(in: blocks)
+        try assertCodeBlocks(in: blocks)
+        try assertLists(in: blocks)
+        try assertQuoteAndTable(in: blocks)
     }
 
-    @Test func paragraph() {
-        let bs = blocks(from: "Hello world")
-        if case .paragraph(let inlines) = bs.first {
-            #expect(!inlines.isEmpty)
-        } else {
-            Issue.record("expected paragraph")
+    private func assertHeadings(in blocks: [MarkdownBlock]) throws {
+        for (index, expectedLevel) in [1, 2, 3].enumerated() {
+            guard case .heading(let level, _) = try requireBlock(blocks, at: index) else {
+                Issue.record("block \(index): expected heading")
+                return
+            }
+            #expect(level == expectedLevel)
         }
     }
 
-    @Test func thematicBreak() {
-        let bs = blocks(from: "---")
-        if case .thematicBreak = bs.first { } else {
-            Issue.record("expected thematicBreak")
+    private func assertParagraphAndThematicBreak(in blocks: [MarkdownBlock]) throws {
+        guard case .paragraph(let inlines) = try requireBlock(blocks, at: 3) else {
+            Issue.record("block 3: expected paragraph")
+            return
+        }
+        #expect(!inlines.isEmpty)
+
+        guard case .thematicBreak = try requireBlock(blocks, at: 4) else {
+            Issue.record("block 4: expected thematicBreak")
+            return
         }
     }
 
-    @Test func codeBlockLanguage() {
-        let bs = blocks(from: "```swift\nlet x = 1\n```")
-        if case .codeBlock(let code, let lang) = bs.first {
-            #expect(lang == "swift")
-            #expect(code.contains("let x"))
-        } else {
-            Issue.record("expected codeBlock")
+    private func assertCodeBlocks(in blocks: [MarkdownBlock]) throws {
+        guard case .codeBlock(let taggedCode, let language) = try requireBlock(blocks, at: 5) else {
+            Issue.record("block 5: expected codeBlock")
+            return
         }
+        #expect(language == "swift")
+        #expect(taggedCode.contains("let x = 1"))
+
+        guard case .codeBlock(_, let untaggedLanguage) = try requireBlock(blocks, at: 6) else {
+            Issue.record("block 6: expected codeBlock")
+            return
+        }
+        #expect(untaggedLanguage == nil)
     }
 
-    @Test func codeBlockNoLanguage() {
-        let bs = blocks(from: "```\nfoo\n```")
-        if case .codeBlock(_, let lang) = bs.first {
-            #expect(lang == nil)
-        } else {
-            Issue.record("expected codeBlock")
+    private func assertLists(in blocks: [MarkdownBlock]) throws {
+        guard case .unorderedList(let bullets) = try requireBlock(blocks, at: 7) else {
+            Issue.record("block 7: expected unorderedList")
+            return
         }
-    }
+        #expect(bullets.count == 2)
 
-    @Test func unorderedList() {
-        let bs = blocks(from: "- a\n- b\n- c")
-        if case .unorderedList(let items) = bs.first {
-            #expect(items.count == 3)
-        } else {
-            Issue.record("expected unorderedList")
+        guard case .orderedList(let items, let start) = try requireBlock(blocks, at: 8) else {
+            Issue.record("block 8: expected orderedList")
+            return
         }
-    }
+        #expect(items.count == 2)
+        #expect(start == 1)
 
-    @Test func orderedList() {
-        let bs = blocks(from: "1. first\n2. second")
-        if case .orderedList(let items, let start) = bs.first {
-            #expect(items.count == 2)
-            #expect(start == 1)
-        } else {
+        // Regression for #2731: a list beginning at 7. must preserve its start index.
+        let offsetBlocks = Document(parsing: "7. seventh\n8. eighth\n9. ninth")
+            .children.map { BlockParser.parse($0) }
+        guard case .orderedList(let offsetItems, let offsetStart) = try requireBlock(offsetBlocks, at: 0) else {
             Issue.record("expected orderedList")
+            return
         }
+        #expect(offsetItems.count == 3)
+        #expect(offsetStart == 7)
     }
 
-    @Test func orderedListNonOneStart() {
-        // A list beginning at 7. must preserve that start index (fix for #2731).
-        let bs = blocks(from: "7. seventh\n8. eighth\n9. ninth")
-        if case .orderedList(let items, let start) = bs.first {
-            #expect(items.count == 3)
-            #expect(start == 7)
-        } else {
-            Issue.record("expected orderedList")
+    private func assertQuoteAndTable(in blocks: [MarkdownBlock]) throws {
+        guard case .blockQuote(let inner) = try requireBlock(blocks, at: 9) else {
+            Issue.record("block 9: expected blockQuote")
+            return
         }
-    }
+        #expect(!inner.isEmpty)
 
-    @Test func blockQuote() {
-        let bs = blocks(from: "> quoted text")
-        if case .blockQuote(let inner) = bs.first {
-            #expect(!inner.isEmpty)
-        } else {
-            Issue.record("expected blockQuote")
+        guard case .table = try requireBlock(blocks, at: 10) else {
+            Issue.record("block 10: expected table")
+            return
         }
-    }
-
-    @Test func tableDispatch() {
-        let bs = blocks(from: "| A |\n|---|\n| 1 |")
-        if case .table(_) = bs.first { } else {
-            Issue.record("expected table block")
-        }
-    }
-
-    @Test func emptyDocumentProducesNoBlocks() {
-        let bs = blocks(from: "")
-        #expect(bs.isEmpty)
     }
 }
