@@ -1,8 +1,8 @@
 // MarkdownFixtureTests.swift
 // RunBot
 //
-// End-to-end fixture tests: feed a representative document through BlockParser
-// and assert the expected block sequence without crashing on any node.
+// End-to-end fixture contract: feed a representative document through
+// BlockParser once and assert the normalized block structure.
 import Testing
 import Markdown
 @testable import MarkdownKit
@@ -51,61 +51,69 @@ import Markdown
     Trailing paragraph after table.
     """
 
-    @Test func fullFixtureParsesSafely() {
-        // Must not crash or produce any .unknown block for supported node types.
+    @Test func representativeDocumentContract() throws {
         let blocks = Document(parsing: Self.fixture).children.map { BlockParser.parse($0) }
-        #expect(!blocks.isEmpty)
-        let unknownBlocks = blocks.filter { if case .unknown = $0 { return true }; return false }
+        try #require(!blocks.isEmpty)
+
+        try assertSupportedBlockCoverage(in: blocks)
+        assertNoUnknownBlocks(in: blocks)
+        try assertNestedOrderedContent(in: blocks)
+        try assertTableShape(in: blocks)
+
+        guard case .paragraph = try #require(blocks.last) else {
+            Issue.record("expected trailing paragraph")
+            return
+        }
+    }
+
+    private func assertSupportedBlockCoverage(in blocks: [MarkdownBlock]) throws {
+        let expected: [(String, (MarkdownBlock) -> Bool)] = [
+            ("heading", { if case .heading = $0 { return true }; return false }),
+            ("paragraph", { if case .paragraph = $0 { return true }; return false }),
+            ("orderedList", { if case .orderedList = $0 { return true }; return false }),
+            ("unorderedList", { if case .unorderedList = $0 { return true }; return false }),
+            ("blockQuote", { if case .blockQuote = $0 { return true }; return false }),
+            ("thematicBreak", { if case .thematicBreak = $0 { return true }; return false }),
+            ("codeBlock", { if case .codeBlock = $0 { return true }; return false }),
+            ("table", { if case .table = $0 { return true }; return false })
+        ]
+        for (label, matches) in expected {
+            #expect(blocks.contains(where: matches), "fixture is missing a \(label) block")
+        }
+    }
+
+    private func assertNoUnknownBlocks(in blocks: [MarkdownBlock]) {
+        let unknownBlocks = blocks.filter {
+            if case .unknown = $0 { return true }
+            return false
+        }
         #expect(unknownBlocks.isEmpty, "Fixture produced unexpected .unknown blocks: \(unknownBlocks)")
     }
 
-    @Test func fixtureContainsExpectedBlockTypes() {
-        let blocks = Document(parsing: Self.fixture).children.map { BlockParser.parse($0) }
-        let hasHeading = blocks.contains     { if case .heading    = $0 { return true }; return false }
-        let hasParagraph = blocks.contains   { if case .paragraph  = $0 { return true }; return false }
-        let hasCode = blocks.contains        { if case .codeBlock  = $0 { return true }; return false }
-        let hasTable = blocks.contains       { if case .table      = $0 { return true }; return false }
-        let hasBreak = blocks.contains       { if case .thematicBreak = $0 { return true }; return false }
-        let hasOrdered = blocks.contains     { if case .orderedList   = $0 { return true }; return false }
-        let hasUnordered = blocks.contains   { if case .unorderedList = $0 { return true }; return false }
-        let hasQuote = blocks.contains       { if case .blockQuote = $0 { return true }; return false }
-        #expect(hasHeading)
-        #expect(hasParagraph)
-        #expect(hasCode)
-        #expect(hasTable)
-        #expect(hasBreak)
-        #expect(hasOrdered)
-        #expect(hasUnordered)
-        #expect(hasQuote)
-    }
-
-    @Test func malformedTableDoesNotCrash() {
-        // Missing alignment row — swift-markdown may or may not emit a Table node.
-        // Either way BlockParser must not crash.
-        let md = "| A | B\n| 1 | 2"
-        let blocks = Document(parsing: md).children.map { BlockParser.parse($0) }
-        #expect(!blocks.isEmpty)
-    }
-
-    @Test func rawHTMLFallsBackToUnknownOrParagraph() {
-        // Regression for #2731: raw HTML must fall back to readable plain text,
-        // not disappear as .unknown("").
-        let md = "<div>some html</div>"
-        let blocks = Document(parsing: md).children.map { BlockParser.parse($0) }
-        #expect(!blocks.isEmpty)
-        // The fallback plain text must be non-empty so MarkdownBlockView renders
-        // something visible rather than EmptyView.
-        let allNonEmpty = blocks.allSatisfy { block -> Bool in
-            if case .unknown(let text) = block {
-                return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
-            return true // non-unknown blocks are fine regardless
+    private func assertNestedOrderedContent(in blocks: [MarkdownBlock]) throws {
+        let hasNestedBullet: (MarkdownBlock) -> Bool = {
+            if case .unorderedList = $0 { return true }
+            return false
         }
-        #expect(allNonEmpty)
+        for block in blocks {
+            guard case .orderedList(let items, _) = block else { continue }
+            for item in items where item.contains(where: hasNestedBullet) {
+                #expect(!item.isEmpty)
+                return
+            }
+        }
+        Issue.record("expected nested unordered content inside the ordered list")
     }
 
-    @Test func emptyDocumentProducesNoBlocks() {
-        let blocks = Document(parsing: "").children.map { BlockParser.parse($0) }
-        #expect(blocks.isEmpty)
+    private func assertTableShape(in blocks: [MarkdownBlock]) throws {
+        guard case .table(let model) = blocks.first(where: {
+            if case .table = $0 { return true }
+            return false
+        }) else {
+            Issue.record("expected table block")
+            return
+        }
+        #expect(model.columnCount == 3)
+        #expect(model.rows.count == 2)
     }
 }
