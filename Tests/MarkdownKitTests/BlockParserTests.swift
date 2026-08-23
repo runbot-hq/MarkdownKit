@@ -55,6 +55,7 @@ import Markdown
         try assertCodeBlocks(in: blocks)
         try assertLists(in: blocks)
         try assertQuoteAndTable(in: blocks)
+        try assertUnknownBlockPreservesText()
     }
 
     private func assertHeadings(in blocks: [MarkdownBlock]) throws {
@@ -130,6 +131,22 @@ import Markdown
         guard case .table = try requireBlock(blocks, at: 10) else {
             Issue.record("block 10: expected table")
             return
+        }
+    }
+
+    /// Regression for #2731: raw HTML must retain visible fallback text
+    /// instead of becoming `.unknown("")` and disappearing from the view.
+    private func assertUnknownBlockPreservesText() throws {
+        let blocks = Document(parsing: "<div>some html</div>").children.map { BlockParser.parse($0) }
+
+        switch try #require(blocks.first) {
+        case .unknown(let plainText):
+            #expect(!plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            #expect(plainText.contains("some html"))
+        case .paragraph(let inlines):
+            #expect(!inlines.isEmpty)
+        default:
+            Issue.record("Expected readable fallback for raw HTML")
         }
     }
 }
