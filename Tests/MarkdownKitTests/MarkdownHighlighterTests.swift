@@ -1,5 +1,5 @@
 // MarkdownHighlighterTests.swift
-// RunBot
+// MarkdownKit
 import Testing
 import AppKit
 import SwiftUI

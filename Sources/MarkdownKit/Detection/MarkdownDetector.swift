@@ -1,16 +1,16 @@
 // MarkdownDetector.swift
-// RunBot
+// MarkdownKit
 import Foundation
 import Markdown
 
 /// Scores a log string for markdown content and decides whether to auto-render it.
 ///
-/// Lives in `MarkdownKit` (not `RunBot`) so it can be unit-tested without SwiftUI.
-/// Always pass **ANSI-stripped** text — raw escape sequences degrade AST scoring
-/// and would render as literal characters in MarkdownDocumentView. Today `cleanLogText`
-/// strips ANSI upstream of this call. When #2379 Item 5 lands and ANSI stripping
-/// is extracted into a standalone `stripANSI(_:)` function, the markdown path in
-/// `StepLogView.loadLog()` must call `stripANSI(_:)` explicitly. See §7 of #2394.
+/// Imports no SwiftUI, so the whole heuristic is testable headlessly.
+///
+/// - Important: Always pass **ANSI-stripped** text. Raw escape sequences both
+///   degrade AST scoring and would render as literal characters in
+///   `MarkdownDocumentView`. This type does not strip them, so a caller reading
+///   terminal or CI output must strip ANSI first.
 public enum MarkdownDetector {
 
     /// The combined result of a single detection pass over a log string.
@@ -20,9 +20,7 @@ public enum MarkdownDetector {
     public struct DetectResult: Sendable {
         /// Raw confidence score (sum of block-type weights plus diversity bonus).
         public let score: Int
-        /// Whether the text passes the mathematical auto-enable gate.
-        /// Long logs (> 200 lines) require `S / L >= 0.10`.
-        /// Short logs (<= 200 lines) can alternatively pass via `S³ / L >= 1.8`.
+        /// Whether the text passes the auto-enable gate described on `detect(_:)`.
         public let looksLikeMarkdown: Bool
     }
 
@@ -40,6 +38,10 @@ public enum MarkdownDetector {
     /// Where:
     /// - `S` = raw score
     /// - `L` = total line count (`max(lines, 1)`)
+    ///
+    /// The density floor stops a 2000-line build log with one fenced block from
+    /// auto-rendering. The cubic bypass catches short, dense Markdown — a five-line
+    /// fenced Swift block scores 4 and would fail a flat `>= 6` threshold.
     ///
     /// Prefer this over calling `confidence(_:)` + `looksLikeMarkdown(_:)` in
     /// sequence — those each call `Document(parsing:)` internally, so using both
@@ -87,8 +89,8 @@ public enum MarkdownDetector {
         let rawScore = Double(score)
         let density = rawScore / Double(lines)
         let cubic = rawScore * rawScore * rawScore / Double(lines)
-        // Option A: cubic curve only applies to genuinely short logs (<= 200 lines).
-        // Long logs must satisfy the density floor; the cubic bypass is capped.
+        // The cubic bypass is capped at 200 lines so it can only rescue genuinely
+        // short documents; anything longer has to satisfy the density floor.
         let autoEnable = score >= 3 && (density >= 0.10 || (cubic >= 1.8 && lines <= 200))
         return DetectResult(score: score, looksLikeMarkdown: autoEnable)
     }
@@ -100,27 +102,24 @@ public enum MarkdownDetector {
     /// false positives. A diversity bonus (+3) is added when three or more
     /// distinct block types appear.
     ///
-    /// Thresholds:
-    /// - `>= 3` — minimum signal required before any gate applies
-    /// - Combined with line-count normalization and the cubic bypass in `looksLikeMarkdown(_:)` for auto-enable
+    /// The score on its own does not decide auto-render; `detect(_:)` applies the
+    /// gate to it.
     ///
-    /// - Note: Prefer `detect(_:)` when you need both the score and the boolean
-    ///   in the same call site — it avoids a redundant `Document(parsing:)` call.
-    ///   ⚠️ Calling `confidence(_:)` and `looksLikeMarkdown(_:)` separately at the
-    ///   same call site causes two `Document(parsing:)` calls. This is NOT a bug in
-    ///   the detector — it is a caller-side inefficiency. `StepLogView.loadLog()`
-    ///   avoids this by calling `detect(_:)` directly and unpacking both fields.
-    ///   Do not flag this as a double-parse in the detector itself.
+    /// - Note: Prefer `detect(_:)` when you need both the score and the boolean.
+    ///   This function and `looksLikeMarkdown(_:)` each call `detect(_:)`, so using
+    ///   both at one call site parses the document twice.
     public static func confidence(_ text: String) -> Int {
         detect(text).score
     }
 
     /// Extracts top-level fenced code blocks and their language hints.
     ///
-    /// Retained as part of MarkdownDetector's public behavior-preservation contract
-    /// from #2600. The current MarkdownLogView prewarmer consumes normalized
-    /// MarkdownBlock values instead, so this API may have no in-repository caller.
-    /// Do not remove it as dead code without explicitly changing that contract.
+    /// Independent of the `MarkdownBlock` pipeline: this re-parses `text` and reads
+    /// fences straight off the AST, for callers that want the code without building
+    /// a full block model.
+    ///
+    /// Nothing inside the package calls it, so it will look like dead code. It is
+    /// published API — removing it is a source-breaking change for consumers.
     ///
     /// - Parameter text: Raw log text, ANSI-stripped.
     /// - Returns: Array of `(code, language)` tuples; `language` is `nil` when
@@ -138,18 +137,11 @@ public enum MarkdownDetector {
 
     /// Returns `true` when `text` is likely markdown and should auto-render.
     ///
-    /// Gates (see `detect(_:)` for the authoritative implementation):
-    /// 1. Raw score `>= 3` is required.
-    /// 2. Then either the density floor (`score / lines >= 0.10`) or, for logs of
-    ///    200 lines or fewer, the cubic bypass (`score³ / lines >= 1.8`).
+    /// `detect(_:)` owns the gate and documents it; this is a convenience wrapper
+    /// over the same call.
     ///
-    /// The density floor prevents a 2000-line build log with a single fenced block
-    /// from triggering auto-render. The cubic bypass catches short, dense Markdown
-    /// such as a 5-line fenced Swift block (score 4), which the earlier `>= 6`
-    /// linear gate rejected.
-    ///
-    /// - Note: Prefer `detect(_:)` when you need both the score and the boolean
-    ///   in the same call site — it avoids a redundant `Document(parsing:)` call.
+    /// - Note: Prefer `detect(_:)` when you need both the score and the boolean —
+    ///   reaching for this wrapper as well parses the document a second time.
     public static func looksLikeMarkdown(_ text: String) -> Bool {
         detect(text).looksLikeMarkdown
     }

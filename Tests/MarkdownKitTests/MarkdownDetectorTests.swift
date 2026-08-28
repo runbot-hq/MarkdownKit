@@ -1,5 +1,5 @@
 // MarkdownDetectorTests.swift
-// RunBot
+// MarkdownKit
 import Testing
 @testable import MarkdownKit
 
@@ -200,7 +200,9 @@ struct MarkdownDetectorTests {
         #expect(MarkdownDetector.detect(tiny).looksLikeMarkdown == false)
 
         // 2. Short dense log — headings=2, score=5, lines=15
-        //    S^3/L = 125/15 ≈ 8.33 >= 1.8 → true
+        //    Passes on density alone: S/L = 5/15 = 0.333 >= 0.10. The cubic also
+        //    clears (125/15 ≈ 8.33), so this case does not isolate the bypass —
+        //    case 4 is the one that does.
         let shortDense = makeLog(headings: 2, lines: 15)
         #expect(MarkdownDetector.detect(shortDense).score == 5)
         #expect(MarkdownDetector.detect(shortDense).looksLikeMarkdown == true)
@@ -212,7 +214,9 @@ struct MarkdownDetectorTests {
         #expect(MarkdownDetector.detect(shortFailing).looksLikeMarkdown == false)
 
         // 4. Medium passing — headings=3, score=7, lines=134
-        //    S^3/L = 343/134 ≈ 2.56 >= 1.8 → true
+        //    The only case here that isolates the cubic bypass: density fails
+        //    (7/134 = 0.052 < 0.10) and S^3/L = 343/134 ≈ 2.56 >= 1.8 → true.
+        //    Retune the cubic constant and this is the case that moves.
         let mediumPass = makeLog(headings: 3, lines: 134)
         #expect(MarkdownDetector.detect(mediumPass).score == 7)
         #expect(MarkdownDetector.detect(mediumPass).looksLikeMarkdown == true)

@@ -1,5 +1,5 @@
 // HighlightPrewarmer.swift
-// RunBot
+// MarkdownKit
 //
 // Pre-warms MarkdownHighlighter cache using already-parsed [MarkdownBlock].
 // No Document(parsing:) call here — the caller owns the parse lifecycle.
@@ -29,6 +29,10 @@ nonisolated public func preWarmHighlighter(
     for block in blocks {
         guard !Task.isCancelled else { return }
         guard case .codeBlock(let code, let lang) = block else { continue }
+        // Keep this expression identical to the one in MarkdownCodeBlockView.
+        // MarkdownHighlighter's cache key holds the raw language string, so if the two
+        // ever normalise differently, every entry warmed here misses when the view
+        // asks for it and this whole function becomes an expensive no-op.
         let language = lang.flatMap { $0.isEmpty ? nil : $0 } ?? "plaintext"
         _ = await MarkdownHighlighter.shared.highlight(
             code,

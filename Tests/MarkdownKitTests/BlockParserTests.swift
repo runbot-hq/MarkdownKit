@@ -1,5 +1,5 @@
 // BlockParserTests.swift
-// RunBot
+// MarkdownKit
 import Testing
 import Markdown
 @testable import MarkdownKit
@@ -110,7 +110,8 @@ import Markdown
         #expect(items.count == 2)
         #expect(start == 1)
 
-        // Regression for #2731: a list beginning at 7. must preserve its start index.
+        // A list beginning at "7." must preserve its start index rather than
+        // renumbering from 1.
         let offsetBlocks = Document(parsing: "7. seventh\n8. eighth\n9. ninth")
             .children.map { BlockParser.parse($0) }
         guard case .orderedList(let offsetItems, let offsetStart) = try requireBlock(offsetBlocks, at: 0) else {
@@ -134,8 +135,8 @@ import Markdown
         }
     }
 
-    /// Regression for #2731: raw HTML must retain visible fallback text
-    /// instead of becoming `.unknown("")` and disappearing from the view.
+    /// Raw HTML must retain visible fallback text instead of becoming `.unknown("")`
+    /// and disappearing from the view.
     private func assertUnknownBlockPreservesText() throws {
         let blocks = Document(parsing: "<div>some html</div>").children.map { BlockParser.parse($0) }
 

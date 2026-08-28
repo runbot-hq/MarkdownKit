@@ -1,5 +1,5 @@
 // MarkdownHighlighter.swift
-// RunBot
+// MarkdownKit
 //
 // @MainActor singleton wrapping Highlightr's JavaScriptCore engine.
 // One JSContext is created at init (~50-150 ms); all subsequent calls are cheap.
@@ -11,17 +11,19 @@ import SwiftUI
 /// Caching wrapper around `Highlightr` for use inside `MarkdownCodeBlockView`.
 ///
 /// Call `highlight(_:language:colorScheme:)` from any `@MainActor` context.
-/// Returns `nil` on unknown language or highlight failure; callers must fall back
-/// to plain text rendering in that case.
+/// Returns `nil` when the JavaScriptCore engine is unavailable or fails, not when
+/// the language is unrecognised; callers must fall back to plain text in that case.
 ///
 /// Highlightr owns one JavaScriptCore context and all access is intentionally
 /// serialized on MainActor to preserve the current synchronous SwiftUI
 /// cache-miss contract. Moving it to another actor requires asynchronous
 /// code-block rendering and must be justified by profiling.
 ///
-/// The cache is intentionally bounded FIFO rather than LRU. Its linear lookup
-/// is capped at 100 entries; maintaining a dictionary plus ordering structure
-/// would duplicate state without a demonstrated production bottleneck.
+/// The cache is bounded FIFO rather than LRU, and lookup is a linear scan capped at
+/// 100 entries. Note that the scan is not free: `CacheKey` holds the full code
+/// string, so a hit near the tail of a full cache costs roughly 54 µs and up to 100
+/// whole-string comparisons. Replacing it with a dictionary plus an order array is
+/// tracked as part of issue #8.
 @MainActor
 public final class MarkdownHighlighter {
 
@@ -59,7 +61,10 @@ public final class MarkdownHighlighter {
     ///
     /// - Parameters:
     ///   - code: Raw source code string.
-    ///   - language: highlight.js language identifier. Pass `"plaintext"` when unknown.
+    ///   - language: highlight.js language identifier, matched case-insensitively.
+    ///     Pass `"plaintext"` when the language is unknown — an unrecognised name
+    ///     does not fail, it triggers auto-detection, which guesses a syntax for
+    ///     text that has none.
     ///   - colorScheme: Current `ColorScheme`; drives theme selection.
     public func highlight(
         _ code: String,

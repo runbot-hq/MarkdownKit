@@ -1,5 +1,5 @@
 // MarkdownFixtureTests.swift
-// RunBot
+// MarkdownKit
 //
 // End-to-end fixture contract: feed a representative document through
 // BlockParser once and assert the normalized block structure.

@@ -2,10 +2,14 @@
 // MarkdownKit
 import OSLog
 
-/// Internal diagnostics for the MarkdownKit rendering pipeline.
+/// Diagnostics for the MarkdownKit rendering pipeline.
 ///
-/// Uses a package-owned subsystem so MarkdownKit does not depend on a
-/// consuming application's logging namespace.
+/// Uses a package-owned subsystem so MarkdownKit does not depend on a consuming
+/// application's logging namespace.
+///
+/// The logger itself is internal and currently has no call sites — it exists so
+/// that diagnostics added later have somewhere to go. The `renderLogKind`
+/// extensions below are public and are usable by consumers for their own logging.
 enum MarkdownRenderLog {
     /// Shared `os_log` logger scoped to `MarkdownRender` category.
     static let logger = Logger(

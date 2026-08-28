@@ -1,16 +1,22 @@
 // MarkdownCodeBlockView.swift
-// RunBot
+// MarkdownKit
 import SwiftUI
 
 /// Renders a fenced code block with Highlightr syntax highlighting.
 ///
-/// Falls back to plain text when Highlightr returns `nil` (unknown language,
-/// JSCore failure). Language label displayed above the block when present.
+/// Falls back to unhighlighted text when the highlighter returns `nil`. That means
+/// a JavaScriptCore failure — *not* an unrecognised language, which highlight.js
+/// resolves by auto-detecting instead of failing. The language label is shown above
+/// the block whenever the fence carried one.
 @MainActor
 public struct MarkdownCodeBlockView: View {
     /// The raw code string to highlight and display.
     public let code: String
-    /// Lowercased language identifier passed to Highlightr (e.g. `"swift"`, `"bash"`).
+    /// The language tag exactly as written on the fence, or `nil` when untagged.
+    ///
+    /// Passed to highlight.js without normalisation. highlight.js matches language
+    /// names case-insensitively, so `SWIFT`, `Swift` and `swift` all highlight the
+    /// same way.
     public let language: String?
     /// Style tokens controlling typography, colours, and geometry.
     public let style: MarkdownStyle
@@ -24,7 +30,6 @@ public struct MarkdownCodeBlockView: View {
         self.style = style
     }
 
-    /// SwiftUI view body — see type-level doc for rendering contract.
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let lang = language, !lang.isEmpty {
@@ -36,6 +41,15 @@ public struct MarkdownCodeBlockView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 Group {
+                    // "plaintext" is load-bearing rather than cosmetic: an empty or
+                    // unrecognised language makes highlight.js auto-detect, which will
+                    // guess a syntax for untagged output. Naming plaintext suppresses
+                    // that.
+                    //
+                    // Keep this expression identical to the one in HighlightPrewarmer.
+                    // MarkdownHighlighter's cache key holds the raw language string, so
+                    // any divergence makes every prewarmed entry miss and silently turns
+                    // prewarming into wasted work.
                     let effectiveLang = language.flatMap { $0.isEmpty ? nil : $0 } ?? "plaintext"
                     if let attributed = MarkdownHighlighter.shared.highlight(
                         code,

@@ -1,12 +1,15 @@
 // MarkdownTableView.swift
-// RunBot
+// MarkdownKit
 import SwiftUI
 
 /// Renders a GFM table using a horizontally-scrolling `Grid`.
 ///
-/// `MarkdownTableModel` normalises ragged rows and alignment before this
-/// view is constructed. Cell widths are bounded at 220pt to prevent a single
-/// wide column from pushing the table off screen in narrow panels.
+/// `MarkdownTableModel` normalises ragged rows and alignment before this view is
+/// constructed, so every row here already has `columnCount` cells and no bounds
+/// check is needed. Individual cells cap their own width — see
+/// `MarkdownTableCellView`.
+///
+/// `Grid` is what sets the package's macOS 13 deployment floor.
 @MainActor
 public struct MarkdownTableView: View {
     /// Normalised table data produced by `MarkdownTableModel`.
@@ -20,7 +23,6 @@ public struct MarkdownTableView: View {
         self.style = style
     }
 
-    /// SwiftUI view body — see type-level doc for rendering contract.
     public var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             // Single Grid so header and body columns share the same width measurement.
@@ -40,6 +42,8 @@ public struct MarkdownTableView: View {
                 GridRow {
                     Divider()
                         .overlay(style.borderSubtle)
+                        // gridCellColumns requires a positive count; a table with no
+                        // header cells would otherwise pass 0.
                         .gridCellColumns(max(model.headerCells.count, 1))
                 }
                 // Body rows
