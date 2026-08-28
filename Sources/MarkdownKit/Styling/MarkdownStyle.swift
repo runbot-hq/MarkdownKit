@@ -10,7 +10,7 @@ import SwiftUI
 // MARK: - Heading style value types
 
 /// Per-level heading typography, colour, and spacing.
-public struct MarkdownHeadingStyle: Sendable {
+public struct MarkdownHeadingStyle: Sendable, Equatable {
     /// Typeface used for this heading level.
     public var font: Font
     /// Foreground colour for this heading level.
@@ -35,7 +35,7 @@ public struct MarkdownHeadingStyle: Sendable {
 }
 
 /// Fixed six-slot container so a missing level is impossible at runtime.
-public struct MarkdownHeadingStyles: Sendable {
+public struct MarkdownHeadingStyles: Sendable, Equatable {
     /// Style for first-level headings (`#`).
     public var h1: MarkdownHeadingStyle
     /// Style for second-level headings (`##`).
@@ -85,7 +85,7 @@ public struct MarkdownHeadingStyles: Sendable {
 /// Callers construct a value and pass it to `MarkdownDocumentView(markdown:style:)`.
 /// RunBot defines `MarkdownStyle.runBot` in its own target by mapping existing
 /// design tokens. Do not grow this into a generic theme DSL.
-public struct MarkdownStyle: Sendable {
+public struct MarkdownStyle: Sendable, Equatable {
     // MARK: Typography
     /// Base proportional font used for body text, paragraphs, and list items.
     public var baseFont: Font

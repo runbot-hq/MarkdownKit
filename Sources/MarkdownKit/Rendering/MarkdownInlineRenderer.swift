@@ -91,7 +91,10 @@ public struct InlineTextView: View {
     // MARK: Private
 
     /// Recursively builds an `AttributedString` for the given inline nodes.
-    private func attributedString(for nodes: [InlineNode]) -> AttributedString {
+    ///
+    /// Internal rather than private so tests can assert the link-scheme allowlist
+    /// and nested-emphasis intent union directly, without a view host.
+    func attributedString(for nodes: [InlineNode]) -> AttributedString {
         nodes.reduce(into: AttributedString()) { result, node in
             result += attributed(node)
         }

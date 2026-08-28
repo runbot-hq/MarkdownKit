@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "MarkdownKit",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v13)],
     products: [
         .library(
             name: "MarkdownKit",

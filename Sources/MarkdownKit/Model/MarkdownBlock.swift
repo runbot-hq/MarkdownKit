@@ -10,7 +10,7 @@ import Foundation
 /// Public because RunBot stores `[MarkdownBlock]` in `@State` after the
 /// package-owned asynchronous parse. This is a cross-package transport model,
 /// not an extension or custom-node API.
-public enum MarkdownBlock: Sendable {
+public enum MarkdownBlock: Sendable, Hashable {
     case heading(level: Int, inlines: [InlineNode])
     case paragraph(inlines: [InlineNode])
     case orderedList(items: [[MarkdownBlock]], startIndex: Int)
@@ -27,7 +27,7 @@ public enum MarkdownBlock: Sendable {
 /// Public only because it is associated data of the public MarkdownBlock and
 /// MarkdownTableModel value graph. Callers should not construct a parallel AST
 /// or use this as an extension mechanism.
-public indirect enum InlineNode: Sendable {
+public indirect enum InlineNode: Sendable, Hashable {
     case text(String)
     case softBreak
     case lineBreak

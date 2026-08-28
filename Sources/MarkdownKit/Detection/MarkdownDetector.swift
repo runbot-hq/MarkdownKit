@@ -1,5 +1,6 @@
 // MarkdownDetector.swift
 // RunBot
+import Foundation
 import Markdown
 
 /// Scores a log string for markdown content and decides whether to auto-render it.
@@ -81,8 +82,11 @@ public enum MarkdownDetector {
         if blockTypes.count >= 3 { score += 3 } // diversity bonus
 
         let lines = max(text.components(separatedBy: "\n").count, 1)
-        let density = Float(score) / Float(lines)
-        let cubic = Float(score * score * score) / Float(lines)
+        // Computed in Double, not Int: `score * score * score` overflows and traps
+        // for scores at or above 2_097_152, which a ~5 MB heading-dense log reaches.
+        let rawScore = Double(score)
+        let density = rawScore / Double(lines)
+        let cubic = rawScore * rawScore * rawScore / Double(lines)
         // Option A: cubic curve only applies to genuinely short logs (<= 200 lines).
         // Long logs must satisfy the density floor; the cubic bypass is capped.
         let autoEnable = score >= 3 && (density >= 0.10 || (cubic >= 1.8 && lines <= 200))
