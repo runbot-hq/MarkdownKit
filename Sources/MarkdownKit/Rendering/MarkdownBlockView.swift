@@ -1,5 +1,5 @@
 // MarkdownBlockView.swift
-// RunBot
+// MarkdownKit
 import SwiftUI
 
 /// Dispatches rendering for a single `MarkdownBlock` to the appropriate sub-view.
@@ -22,7 +22,6 @@ public struct MarkdownBlockView: View {
         self.listDepth = listDepth
     }
 
-    /// SwiftUI view body — see type-level doc for rendering contract.
     public var body: some View {
         Group {
             switch block {
@@ -71,6 +70,10 @@ public struct MarkdownBlockView: View {
             case .table(let model):
                 MarkdownTableView(model: model, style: style)
 
+            // Unsupported blocks keep their visible text (DESIGN.md, "Prefer graceful
+            // fallback"). A whitespace-only fallback renders nothing at all, because an
+            // empty Text would still take its bottom padding and show as an
+            // unexplained gap in the document.
             case .unknown(let text):
                 if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(text)

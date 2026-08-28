@@ -1,5 +1,5 @@
 // MarkdownBlock.swift
-// RunBot
+// MarkdownKit
 import Markdown
 import Foundation
 
@@ -7,9 +7,9 @@ import Foundation
 ///
 /// Built by walking `Document.children` once; consumed by `MarkdownBlockView`.
 ///
-/// Public because RunBot stores `[MarkdownBlock]` in `@State` after the
-/// package-owned asynchronous parse. This is a cross-package transport model,
-/// not an extension or custom-node API.
+/// Public so a consuming app can hold `[MarkdownBlock]` in `@State` across the
+/// package-owned asynchronous parse. This is a cross-module transport model, not
+/// an extension or custom-node API.
 public enum MarkdownBlock: Sendable, Hashable {
     case heading(level: Int, inlines: [InlineNode])
     case paragraph(inlines: [InlineNode])

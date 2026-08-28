@@ -1,5 +1,5 @@
 // MarkdownTableModel.swift
-// RunBot
+// MarkdownKit
 import Markdown
 
 /// Normalised, deterministic representation of a GFM table.
@@ -49,10 +49,10 @@ public struct MarkdownTableModel: Sendable, Hashable {
             }
         }
         // The delimiter row is the source of truth for GFM table width.
-        // GFM pipe-table syntax cannot express rowspan or colspan. Although
-        // Table.Cell exposes span metadata for programmatically constructed ASTs,
-        // RunBot only builds tables through Document(parsing:), which does not emit
-        // spanning cells for supported GFM input.
+        // GFM pipe-table syntax cannot express rowspan or colspan, so a table that
+        // came from Document(parsing:) never carries spanning cells. Table.Cell does
+        // expose span metadata for programmatically built ASTs; this initializer
+        // ignores it, and such a table renders as if every cell spanned one column.
         let colCount = max(rawAlignments.count, 1)
         self.columnCount = colCount
 
@@ -60,6 +60,10 @@ public struct MarkdownTableModel: Sendable, Hashable {
             index < rawAlignments.count ? rawAlignments[index] : .none
         }
 
+        // Normalizes every row to exactly colCount cells. Short rows are padded with
+        // empty cells; cells past the delimiter row's width are dropped without a
+        // diagnostic. Both directions are silent on purpose — a ragged table should
+        // still render rather than fail.
         func parseCells(from container: any TableCellContainer) -> [Cell] {
             let rawCells = Array(container.cells)
             return (0..<colCount).map { i in

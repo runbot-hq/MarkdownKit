@@ -1,11 +1,14 @@
 // MarkdownInlineRenderer.swift
-// RunBot
+// MarkdownKit
 import Markdown
 import SwiftUI
 
 // MARK: - InlineParser
 
 /// Converts `swift-markdown` inline AST nodes into `[InlineNode]`.
+///
+/// Inline nodes are normalised eagerly during block parsing, so this runs off the
+/// main actor along with the rest of `BlockParser`.
 public enum InlineParser {
 
     /// Parses the direct children of any `Markup` node as inline nodes.
@@ -13,7 +16,7 @@ public enum InlineParser {
         markup.children.compactMap { node(from: $0) }
     }
 
-        /// Extracts all visible text recursively from a normalized inline node.
+    /// Extracts all visible text recursively from a normalized inline node.
     private static func plainText(from node: InlineNode) -> String {
         switch node {
         case .text(let string), .code(let string), .unknown(let string):
@@ -28,6 +31,9 @@ public enum InlineParser {
             return children.map { plainText(from: $0) }.joined()
         }
     }
+
+    /// Converts one inline `Markup` node, returning `nil` for nodes that carry no
+    /// visible text at all — those are dropped rather than rendered as an empty run.
     static func node(from markup: any Markup) -> InlineNode? {
         switch markup {
         case let t as Markdown.Text:
@@ -47,7 +53,9 @@ public enum InlineParser {
         case let l as Markdown.Link:
             return .link(destination: l.destination ?? "", inlines: parse(l))
         // Unsupported inline HTML is preserved as literal readable text.
-        // It is intentionally not interpreted or rendered as HTML (#2600 non-goal).
+        // Interpreting or rendering HTML is deliberately out of scope: the renderer
+        // is native SwiftUI, and executing markup from untrusted input is not a
+        // capability this package wants.
         case let html as InlineHTML:
             return .unknown(html.rawHTML)
         default:
@@ -66,10 +74,11 @@ public enum InlineParser {
 
 /// Renders a `[InlineNode]` array as a single SwiftUI `Text`.
 ///
-/// Builds an `AttributedString` incrementally so that per-run formatting
-/// (bold, italic, strikethrough, colour, font) is fully expressed without
-/// relying on the `Text +` concatenation operator, which is deprecated on
-/// macOS 26 in favour of string interpolation.
+/// Builds an `AttributedString` incrementally so that per-run formatting (bold,
+/// italic, strikethrough, colour, font) is fully expressed. Concatenating `Text`
+/// values cannot express a run that carries two intents at once — see
+/// `addingIntent(_:to:)` — so the attributed path is required on every supported
+/// OS version, not merely preferred on newer ones.
 @MainActor
 public struct InlineTextView: View {
     /// The inline nodes to render as a single attributed `Text`.
@@ -83,7 +92,6 @@ public struct InlineTextView: View {
         self.style = style
     }
 
-    /// SwiftUI view body — see type-level doc for rendering contract.
     public var body: some View {
         SwiftUI.Text(attributedString(for: inlines))
     }
@@ -156,8 +164,15 @@ public struct InlineTextView: View {
                scheme == "http" || scheme == "https" {
                 a.link = url
             }
+            // Deliberately outside the guard: a rejected link keeps link styling but
+            // does nothing on click. Colouring it consistently keeps the author's
+            // emphasis visible; the trade-off is that an inert link is not visually
+            // distinguishable from a working one.
             a.swiftUI.foregroundColor = style.accent
             if !style.showsLinkUnderline {
+                // AttributedString underlines a `.link` run automatically and offers no
+                // way to switch that off, so the underline is drawn in clear rather
+                // than removed. This is a workaround, not a style choice.
                 a.swiftUI.underlineStyle = Text.LineStyle(pattern: .solid, color: .clear)
             }
             return a

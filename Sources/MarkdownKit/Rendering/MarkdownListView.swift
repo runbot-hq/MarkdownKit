@@ -1,8 +1,13 @@
 // MarkdownListView.swift
-// RunBot
+// MarkdownKit
 import SwiftUI
 
-/// Renders ordered and unordered lists, supporting nested lists via `listDepth`.
+/// Renders one already-parsed list level.
+///
+/// Nesting is not resolved here. Each item's blocks go back through
+/// `MarkdownBlockView` with `listDepth: depth + 1`, and a nested list arrives as
+/// another `MarkdownListView`. `depth` only selects the bottom spacing; the visual
+/// indent comes from the bullet column of each enclosing level.
 @MainActor
 public struct MarkdownListView: View {
     /// Each element is the array of blocks inside one list item.
@@ -31,7 +36,6 @@ public struct MarkdownListView: View {
         self.depth = depth
     }
 
-    /// SwiftUI view body — see type-level doc for rendering contract.
     public var body: some View {
         VStack(alignment: .leading, spacing: style.listItemSpacing) {
             ForEach(items.indices, id: \.self) { i in

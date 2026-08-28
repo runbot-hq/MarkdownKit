@@ -1,5 +1,5 @@
 // InlineRendererTests.swift
-// RunBot
+// MarkdownKit
 import Markdown
 @testable import MarkdownKit
 import Testing
@@ -43,7 +43,7 @@ import Testing
         nodes.contains(where: predicate)
     }
 
-    /// Regression for #2731: destination and label text must survive InlineParser.
+    /// Both the destination and the label text must survive InlineParser.
     private func assertLinkDestinationSurvivesParsing() {
         let nodes = inlines(from: "[RunBot](https://runbot.example.com/logs/123)")
         guard case .link(let destination, let children) = nodes.first else {
@@ -57,15 +57,15 @@ import Testing
         })
     }
 
-    /// Regression for #2731: `.lineBreak` must be preserved, not collapsed.
+    /// A hard break must survive as `.lineBreak` rather than being collapsed.
     private func assertHardBreakEmitsNewline() {
         // Two trailing spaces produce a hard line break in CommonMark.
         let nodes = inlines(from: "line one  \nline two")
         #expect(hasNode(in: nodes) { if case .lineBreak = $0 { return true }; return false })
     }
 
-    /// Regression for #2740: unsupported inline containers (e.g. Image) must
-    /// preserve recursively nested visible text rather than discarding it.
+    /// Unsupported inline containers (an image, for example) must preserve their
+    /// recursively nested visible text rather than discarding it.
     private func assertUnknownContainerPreservesNestedVisibleText() {
         let nodes = inlines(from: "![prefix **bold** and `code`](https://example.com/image.png)")
         guard case .unknown(let text) = nodes.first else {

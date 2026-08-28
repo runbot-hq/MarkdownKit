@@ -1,8 +1,12 @@
 // MarkdownTableCellView.swift
-// RunBot
+// MarkdownKit
 import SwiftUI
 
 /// Renders a single table cell using `InlineTextView`.
+///
+/// Caps its own width so one long cell cannot push the rest of the table off
+/// screen in a narrow panel; the enclosing `ScrollView` in `MarkdownTableView`
+/// handles the overflow. Cells wrap vertically rather than truncating.
 @MainActor
 struct MarkdownTableCellView: View {
     /// Inline nodes forming the cell's content.
@@ -22,12 +26,16 @@ struct MarkdownTableCellView: View {
         }
     }
 
-    /// SwiftUI view body — see type-level doc for rendering contract.
     var body: some View {
         InlineTextView(inlines: inlines, style: style)
             .font(isHeader ? style.tableFont.bold() : style.tableFont)
             .foregroundColor(style.textPrimary)
             .multilineTextAlignment(textAlignment)
+            // 220 pt is the width cap described in the type doc: wide enough for a
+            // typical cell, narrow enough that one long cell cannot dominate the Grid's
+            // column measurement. The ternary maps the same four alignment cases as
+            // `textAlignment` above, because `frame` takes an `Alignment` rather than
+            // a `TextAlignment`.
             .frame(maxWidth: 220, alignment: textAlignment == .trailing ? .trailing : textAlignment == .center ? .center : .leading)
             .padding(style.spacingXS)
             .textSelection(.enabled)

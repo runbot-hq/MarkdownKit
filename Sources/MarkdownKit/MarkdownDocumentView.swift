@@ -1,9 +1,9 @@
 // MarkdownDocumentView.swift
-// RunBot
+// MarkdownKit
 //
 // Public rendering entry point for normalized MarkdownBlock values.
-// The convenience markdown initializer parses synchronously for short inputs;
-// RunBot uses parseAsync + init(blocks:style:) for full step logs.
+// The convenience markdown initializer parses synchronously and suits short
+// inputs; prefer parseAsync + init(blocks:style:) for anything large or streamed.
 import Markdown
 import SwiftUI
 
@@ -48,10 +48,12 @@ public struct MarkdownDocumentView: View {
 
 // MARK: - BlockParser
 
-/// Converts a single `swift-markdown` `Markup` node into a `MarkdownBlock`.
+/// Converts `swift-markdown` `Markup` nodes into `MarkdownBlock` values.
 ///
-/// Top-level only — list-item children are handled recursively inside
-/// `MarkdownListView` via further `BlockParser.parse` calls.
+/// `parse(_:)` is recursive: list items and block quotes are converted by
+/// re-entering `parse(_:)` on their children, so the returned model mirrors the
+/// full nesting depth of the source. Views consume that finished tree — no view
+/// calls back into the parser.
 public enum BlockParser {
 
     /// Parses a full Markdown string into `[MarkdownBlock]` off the main actor.
@@ -62,13 +64,25 @@ public enum BlockParser {
     ///
     /// Safe to call from a `Task` or `task(id:)` modifier. The result is
     /// `Sendable` and can be stored in `@State` on the main actor.
+    ///
+    /// - Important: This does not check `Task.isCancelled`. A parse already in
+    ///   flight always runs to completion, so cancellation has to be checked by the
+    ///   caller before publishing the result — see "Keep parsing off-main" in
+    ///   DESIGN.md.
     @concurrent
     public static func parseAsync(_ markdown: String) async -> [MarkdownBlock] {
         let doc = Document(parsing: markdown)
         return doc.children.map { parse($0) }
     }
 
-    /// Parses a single `Markup` node into a `MarkdownBlock`.
+    /// Parses a single `Markup` node into a `MarkdownBlock`, recursing into the
+    /// children of lists and block quotes.
+    ///
+    /// - Warning: Recursion depth is bounded only by the input. Deeply nested block
+    ///   quotes or lists can exhaust the stack, and a `Task`'s cooperative thread has
+    ///   a much smaller stack than the main thread — so `parseAsync(_:)` overflows at
+    ///   a shallower depth than a main-actor call does. Until a depth cap lands,
+    ///   untrusted input can crash this function.
     public static func parse(_ markup: any Markup) -> MarkdownBlock {
         switch markup {
         case let h as Heading:

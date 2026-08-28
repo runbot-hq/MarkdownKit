@@ -1,10 +1,10 @@
 // MarkdownStyle.swift
-// RunBot
+// MarkdownKit
 //
 // Rendering tokens consumed by all MarkdownKit views.
-// Must NOT reference any RunBot-specific symbol (RBFont, RBSpacing, etc.).
-// RunBot maps its design tokens onto this struct via MarkdownStyle+RunBot.swift
-// inside the RunBot target.
+// These types must stay free of any consumer-specific symbol: an app maps its own
+// design tokens onto MarkdownStyle from its own target, so nothing here may depend
+// on them.
 import SwiftUI
 
 // MARK: - Heading style value types
@@ -83,8 +83,9 @@ public struct MarkdownHeadingStyles: Sendable, Equatable {
 /// Focused style token bag for MarkdownKit renderers.
 ///
 /// Callers construct a value and pass it to `MarkdownDocumentView(markdown:style:)`.
-/// RunBot defines `MarkdownStyle.runBot` in its own target by mapping existing
-/// design tokens. Do not grow this into a generic theme DSL.
+/// An app with its own design system is expected to define a single static preset in
+/// its own target that maps its tokens onto this struct. Do not grow this into a
+/// generic theme DSL.
 public struct MarkdownStyle: Sendable, Equatable {
     // MARK: Typography
     /// Base proportional font used for body text, paragraphs, and list items.
@@ -95,7 +96,10 @@ public struct MarkdownStyle: Sendable, Equatable {
     public var labelFont: Font
 
     // MARK: Colours
-    /// Primary text colour used for headings and body content.
+    /// Foreground colour for table cell text.
+    ///
+    /// Headings take their colour from `headings`, and paragraphs from
+    /// `paragraphTextColor`; changing this affects tables only.
     public var textPrimary: Color
     /// Secondary text colour used for captions and de-emphasised content.
     public var textSecondary: Color
@@ -109,7 +113,10 @@ public struct MarkdownStyle: Sendable, Equatable {
     public var borderSubtle: Color
 
     // MARK: Geometry
-    /// Small corner radius applied to inline code chips and code block containers.
+    /// Corner radius of the fenced code block container.
+    ///
+    /// Not applied to inline code: that is an `AttributedString` background run,
+    /// which cannot carry a corner radius.
     public var radiusSmall: CGFloat
     /// Extra-small spacing unit (typically 4 pt).
     public var spacingXS: CGFloat
@@ -160,9 +167,10 @@ public struct MarkdownStyle: Sendable, Equatable {
 
     /// Creates a `MarkdownStyle` with sensible system-font defaults.
     ///
-    /// All parameters have defaults so callers only need to override tokens
-    /// that differ from the generic baseline. Use `MarkdownStyle.runBot` in
-    /// the RunBot target rather than constructing a value directly.
+    /// Every parameter has a default, so callers override only the tokens that
+    /// differ from the generic baseline. Apps with a design system of their own
+    /// should wrap this in a single static preset rather than repeating overrides at
+    /// each call site.
     public init(
         baseFont: Font = .system(size: 12),
         monoFont: Font = .system(size: 11, design: .monospaced),
@@ -171,6 +179,9 @@ public struct MarkdownStyle: Sendable, Equatable {
         textSecondary: Color = .secondary,
         textTertiary: Color = .secondary,
         accent: Color = .accentColor,
+        // These AppKit-derived defaults, together with `import AppKit` in
+        // MarkdownHighlighter, are what make the package macOS-only. A port to iOS
+        // needs a UIColor branch here and nothing else in this file.
         surfaceElevated: Color = Color(nsColor: .windowBackgroundColor),
         borderSubtle: Color = Color(nsColor: .separatorColor),
         radiusSmall: CGFloat = 4,
@@ -187,7 +198,7 @@ public struct MarkdownStyle: Sendable, Equatable {
         ),
         paragraphTextColor: Color = .primary,
         blockBottomSpacing: CGFloat = 6,
-        inlineCodeBackground: Color = Color(nsColor: .windowBackgroundColor),
+        inlineCodeBackground: Color = Color(nsColor: .windowBackgroundColor), // AppKit-only, as above
         blockQuoteFont: Font = .system(size: 12),
         blockQuoteTextColor: Color = .secondary,
         blockQuoteBorderWidth: CGFloat = 2,
