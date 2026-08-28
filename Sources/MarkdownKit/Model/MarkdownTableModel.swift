@@ -5,10 +5,10 @@ import Markdown
 /// Normalised, deterministic representation of a GFM table.
 ///
 /// Decoupled from SwiftUI — fully unit-testable without any view imports.
-public struct MarkdownTableModel: Sendable {
+public struct MarkdownTableModel: Sendable, Hashable {
 
     /// Per-column alignment derived from the table’s alignment row.
-    public enum ColumnAlignment: Sendable {
+    public enum ColumnAlignment: Sendable, Hashable {
         /// No alignment specified.
         case none
         /// Left-aligned column.
@@ -20,7 +20,7 @@ public struct MarkdownTableModel: Sendable {
     }
 
     /// A single table cell with parsed inline content and column alignment.
-    public struct Cell: Sendable {
+    public struct Cell: Sendable, Hashable {
         /// Parsed inline nodes for this cell’s content.
         public let inlines: [InlineNode]
         /// Column alignment inherited from the table header row.

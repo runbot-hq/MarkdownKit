@@ -18,7 +18,21 @@ tables, configurable styling, and asynchronous off-main parsing.
 ## Requirements
 
 - Swift 6.2
-- macOS 26
+- macOS 13 or later
+
+## Installation
+
+Add MarkdownKit to your `Package.swift`:
+
+```swift
+.package(url: "https://github.com/runbot-hq/MarkdownKit", branch: "main")
+```
+
+then add it to your target:
+
+```swift
+.product(name: "MarkdownKit", package: "MarkdownKit")
+```
 
 ## Dependencies
 
@@ -60,6 +74,6 @@ See [Design principles](DESIGN.md) for architectural constraints.
 ## Development
 
 ```bash
-swift build --package-path Packages/MarkdownKit
-swift test --package-path Packages/MarkdownKit
+swift build
+swift test
 ```
